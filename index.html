@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>발주톡 (BaljuTalk) — 식자재 수발주 · 거래명세서 · 미수금 경량 ERP</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 좌측 사이드바 -->
+    <aside class="sidebar no-print">
+      <div class="brand">
+        <div class="brand-logo">발</div>
+        <div>
+          <div class="brand-name">발주톡 <span class="badge-beta">MVP</span></div>
+          <div class="brand-sub">(주)신선푸드 유통</div>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <div class="nav-section-label">핵심 업무</div>
+        <button class="nav-item active" data-tab="statement">
+          <span class="nav-icon">📄</span>
+          <span>거래명세서 발급</span>
+          <span class="nav-pill free">무료입구</span>
+        </button>
+        <button class="nav-item" data-tab="ai-parser">
+          <span class="nav-icon">✨</span>
+          <span>AI 카톡 주문 변환</span>
+          <span class="nav-pill ai">핵심</span>
+        </button>
+        <button class="nav-item" data-tab="mobile-order">
+          <span class="nav-icon">📱</span>
+          <span>앱 없는 거래처 발주</span>
+        </button>
+
+        <div class="nav-section-label">기준 정보 · 정산</div>
+        <button class="nav-item" data-tab="pricing">
+          <span class="nav-icon">🏷️</span>
+          <span>품목 · 거래처 특단가</span>
+        </button>
+        <button class="nav-item" data-tab="ledger">
+          <span class="nav-icon">💰</span>
+          <span>미수금 장부 · 월 마감</span>
+          <span class="nav-count" id="nav-overdue-count">3</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="plan-card">
+          <div class="plan-title">Pro 플랜 체험 중</div>
+          <div class="plan-desc">거래처·직원 무제한 · 월 39,000원</div>
+        </div>
+        <button class="btn-ghost-sm" id="btn-reset-data" title="샘플 데이터 초기화">
+          ↺ 샘플 데이터 초기화
+        </button>
+      </div>
+    </aside>
+
+    <!-- 메인 컨텐츠 영역 -->
+    <main class="main-content">
+      <!-- 상단 요약 바 -->
+      <header class="topbar no-print">
+        <div>
+          <h1 class="page-title" id="page-title">무료 웹 거래명세서 발급</h1>
+          <p class="page-subtitle" id="page-subtitle">로그인 없이 10초 발급 · 과세/면세 자동 계산 · PDF 인쇄 및 카톡 공유</p>
+        </div>
+        <div class="topbar-actions">
+          <div class="kpi-mini">
+            <span class="kpi-mini-label">오늘 발행</span>
+            <strong id="kpi-today-count">0건</strong>
+          </div>
+          <div class="kpi-mini">
+            <span class="kpi-mini-label">총 미수금</span>
+            <strong class="text-danger" id="kpi-total-balance">0원</strong>
+          </div>
+        </div>
+      </header>
+
+      <!-- ================================================================ -->
+      <!-- 화면 1: 무료 웹 거래명세서 발급 + A4 미리보기 + 발행 이력 -->
+      <!-- ================================================================ -->
+      <section class="tab-panel active" id="tab-statement">
+        <div class="grid-statement">
+          <!-- 좌측: 입력 폼 -->
+          <div class="card no-print">
+            <div class="card-header">
+              <h2>명세서 작성</h2>
+              <span class="hint-chip">과세(10%) / 면세(0%) 자동 분리</span>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label>거래처 (공급받는자)</label>
+                <select id="st-client-select" class="input"></select>
+              </div>
+              <div class="form-group">
+                <label>거래일자</label>
+                <input type="date" id="st-date" class="input" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>품목 빠른 추가 (선택 시 해당 거래처 특단가 자동 적용)</label>
+              <div class="quick-add-row">
+                <select id="st-product-select" class="input"></select>
+                <input type="number" id="st-qty" class="input qty-input" value="1" min="0.5" step="0.5" />
+                <button class="btn-primary" id="btn-add-st-item">+ 추가</button>
+              </div>
+            </div>
+
+            <div class="table-wrap compact">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>품목명</th>
+                    <th>과/면세</th>
+                    <th class="num">수량</th>
+                    <th class="num">단가</th>
+                    <th class="num">금액</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="st-draft-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="form-group mt-12">
+              <label>비고 / 배송 메모</label>
+              <input type="text" id="st-note" class="input" placeholder="예: 새벽 6시 전 주방 뒷문 앞 적재" />
+            </div>
+
+            <div class="action-bar">
+              <button class="btn-primary btn-lg" id="btn-issue-statement">
+                ✓ 명세서 발행 & 미수금 반영
+              </button>
+              <button class="btn-secondary" id="btn-print-statement">
+                🖨️ PDF 저장 / A4 인쇄
+              </button>
+              <button class="btn-kakao" id="btn-kakao-share">
+                💬 카톡 전송 미리보기
+              </button>
+            </div>
+          </div>
+
+          <!-- 우측: 공식 A4 거래명세서 실시간 미리보기 -->
+          <div class="invoice-wrapper">
+            <div class="invoice-sheet" id="invoice-printable">
+              <div class="invoice-top">
+                <div class="invoice-title">거 래 명 세 서</div>
+                <div class="invoice-sub">(공급받는자 보관용)</div>
+                <div class="invoice-meta-row">
+                  <span>발행번호: <strong id="inv-no">DRAFT</strong></span>
+                  <span>거래일자: <strong id="inv-date">-</strong></span>
+                </div>
+              </div>
+
+              <div class="invoice-parties">
+                <div class="party-box">
+                  <div class="party-title">공급자</div>
+                  <div class="party-line"><span>상호</span><strong id="inv-sup-name">(주)신선푸드 유통</strong></div>
+                  <div class="party-line"><span>등록번호</span><span id="inv-sup-biz">214-88-19204</span></div>
+                  <div class="party-line"><span>대표자</span><span id="inv-sup-ceo">김민수</span></div>
+                  <div class="party-line"><span>연락처</span><span id="inv-sup-phone">02-554-8291</span></div>
+                </div>
+                <div class="party-box">
+                  <div class="party-title">공급받는자</div>
+                  <div class="party-line"><span>상호</span><strong id="inv-cli-name">-</strong></div>
+                  <div class="party-line"><span>담당자</span><span id="inv-cli-contact">-</span></div>
+                  <div class="party-line"><span>연락처</span><span id="inv-cli-phone">-</span></div>
+                  <div class="party-line"><span>전 미수금</span><span id="inv-cli-prev-bal">0원</span></div>
+                </div>
+              </div>
+
+              <div class="invoice-grand-box">
+                <span>합계금액 (공급가액 + 부가세)</span>
+                <strong id="inv-grand-total">₩ 0</strong>
+              </div>
+
+              <table class="invoice-table">
+                <thead>
+                  <tr>
+                    <th style="width:32%">품목명</th>
+                    <th style="width:10%">단위</th>
+                    <th style="width:10%">구분</th>
+                    <th style="width:10%" class="num">수량</th>
+                    <th style="width:18%" class="num">단가</th>
+                    <th style="width:20%" class="num">공급가액</th>
+                  </tr>
+                </thead>
+                <tbody id="inv-items-tbody"></tbody>
+              </table>
+
+              <div class="invoice-summary-grid">
+                <div><span>면세 합계</span><strong id="inv-taxfree-total">0원</strong></div>
+                <div><span>과세 공급가</span><strong id="inv-taxable-total">0원</strong></div>
+                <div><span>부가세 (10%)</span><strong id="inv-vat-total">0원</strong></div>
+                <div class="highlight"><span>총 합계</span><strong id="inv-sum-total">0원</strong></div>
+              </div>
+
+              <div class="invoice-footer">
+                <div><strong>비고:</strong> <span id="inv-note">-</span></div>
+                <div><strong>입금계좌:</strong> 기업은행 010-2938-4821-01 (예금주: (주)신선푸드 유통)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 최근 발행 명세서 목록 -->
+        <div class="card mt-20 no-print">
+          <div class="card-header">
+            <h2>최근 발행된 거래명세서</h2>
+            <span class="muted">행 클릭 시 위 미리보기에 불러옵니다</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>발행번호</th>
+                  <th>거래일자</th>
+                  <th>거래처</th>
+                  <th>접수경로</th>
+                  <th>품목 요약</th>
+                  <th class="num">공급가액</th>
+                  <th class="num">부가세</th>
+                  <th class="num">합계금액</th>
+                </tr>
+              </thead>
+              <tbody id="statement-history-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- 화면 2: AI 카톡·문자 주문 3초 변환기 -->
+      <!-- ================================================================ -->
+      <section class="tab-panel" id="tab-ai-parser">
+        <div class="grid-2">
+          <!-- 좌측: 카톡 원문 입력 -->
+          <div class="card">
+            <div class="card-header">
+              <h2>1. 식당 카톡·문자 주문 붙여넣기</h2>
+              <span class="badge-ai">마켓봄 약점 공략 기능</span>
+            </div>
+            <p class="desc-text">
+              거래처 사장님이 발주 앱 설치를 거부해도 괜찮습니다. 평소대로 카톡·문자로 받은 주문을 그대로 붙여넣으면
+              <strong>품목·수량·거래처 특단가</strong>를 3초 만에 자동 매칭합니다.
+            </p>
+
+            <div class="form-group">
+              <label>주문 보낸 거래처 선택</label>
+              <select id="ai-client-select" class="input"></select>
+            </div>
+
+            <div class="preset-bar">
+              <span class="preset-label">실제 카톡 예시:</span>
+              <button class="btn-chip" data-preset="0">강남 분식 새벽 카톡</button>
+              <button class="btn-chip" data-preset="1">홍대 떡볶이 한글 수사</button>
+              <button class="btn-chip" data-preset="2">서초 국밥 미등록 포함</button>
+            </div>
+
+            <div class="form-group">
+              <label>카톡 / 문자 원문</label>
+              <textarea id="ai-raw-text" class="textarea" rows="7" placeholder="예: 사장님 내일 아침 양파 2망, 대파 세단, 식용유 1말, 계란 두판 부탁드려요! 뒷문 앞에 놔주세요"></textarea>
+            </div>
+
+            <button class="btn-primary btn-lg full-width" id="btn-run-ai-parse">
+              ✨ AI 3초 주문 분석 실행
+            </button>
+          </div>
+
+          <!-- 우측: AI 파싱 결과 및 원클릭 발행 -->
+          <div class="card">
+            <div class="card-header">
+              <h2>2. 자동 매칭 결과 확인</h2>
+              <span class="muted" id="ai-parse-status">대기 중</span>
+            </div>
+
+            <div id="ai-result-empty" class="empty-state">
+              <div class="empty-icon">💬 ➔ 📄</div>
+              <div>좌측에 카톡 주문을 입력하고 <strong>[AI 3초 주문 분석]</strong>을 눌러보세요.</div>
+              <div class="muted mt-8">한글 수사(두망, 세단, 반박스)와 거래처별 특단가가 자동 적용됩니다.</div>
+            </div>
+
+            <div id="ai-result-box" class="hidden">
+              <div class="ai-banner" id="ai-detected-note-box"></div>
+
+              <div class="table-wrap compact">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>매칭 품목</th>
+                      <th>단가 구분</th>
+                      <th class="num">수량</th>
+                      <th class="num">적용 단가</th>
+                      <th class="num">소계</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="ai-parsed-tbody"></tbody>
+                </table>
+              </div>
+
+              <div id="ai-unmatched-box" class="warning-box hidden mt-12"></div>
+
+              <div class="ai-totals">
+                <div><span>공급가액</span><strong id="ai-supply-sum">0원</strong></div>
+                <div><span>부가세</span><strong id="ai-tax-sum">0원</strong></div>
+                <div class="total-final"><span>총 합계</span><strong id="ai-grand-sum">0원</strong></div>
+              </div>
+
+              <div class="action-bar mt-16">
+                <button class="btn-primary btn-lg" id="btn-ai-commit">
+                  ✓ 즉시 명세서 발행 & 미수금 반영
+                </button>
+                <button class="btn-secondary" id="btn-ai-to-draft">
+                  명세서 화면에서 수정
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- 화면 3: 앱 없는 거래처 전용 모바일 웹 발주 시뮬레이터 -->
+      <!-- ================================================================ -->
+      <section class="tab-panel" id="tab-mobile-order">
+        <div class="grid-mobile-sim">
+          <div class="card">
+            <div class="card-header">
+              <h2>앱 설치 없는 거래처 고유 웹 발주 링크</h2>
+              <span class="hint-chip">회원가입 X · 앱설치 X</span>
+            </div>
+            <p class="desc-text">
+              각 거래처에 아래 고유 링크만 카톡으로 한 번 보내두면, 식당 사장님이 클릭하자마자
+              <strong>자기 매장 전용 특단가</strong>로 10초 만에 발주할 수 있습니다.
+            </p>
+
+            <div class="form-group">
+              <label>시뮬레이션할 거래처 선택</label>
+              <select id="mob-client-select" class="input"></select>
+            </div>
+
+            <div class="share-url-box">
+              <code id="mob-share-url">https://baljutalk.kr/o/gangnam-bunsik</code>
+              <button class="btn-secondary btn-sm" id="btn-copy-mob-url">링크 복사</button>
+            </div>
+
+            <div class="info-list mt-16">
+              <div class="info-item">
+                <strong>✅ 왜 전환율이 높은가?</strong>
+                <span>식당 점주는 새 앱 설치·비밀번호 기억을 싫어합니다. 카톡 링크 원터치로 바로 장바구니가 열립니다.</span>
+              </div>
+              <div class="info-item">
+                <strong>✅ 실시간 본사 연동 테스트</strong>
+                <span>오른쪽 스마트폰 화면에서 수량을 올리고 <strong>[발주 제출하기]</strong>를 누르면, 즉시 본사 거래명세서 이력과 미수금 장부에 반영됩니다!</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 스마트폰 프레임 시뮬레이터 -->
+          <div class="phone-stage">
+            <div class="phone-frame">
+              <div class="phone-notch"></div>
+              <div class="phone-header">
+                <div class="phone-supplier">(주)신선푸드 유통 간편발주</div>
+                <div class="phone-client" id="phone-client-name">강남 맛있는 분식 전용</div>
+              </div>
+              <div class="phone-body" id="phone-product-list"></div>
+              <div class="phone-footer">
+                <div class="phone-total-row">
+                  <span>예상 합계 (부가세 포함)</span>
+                  <strong id="phone-cart-total">0원</strong>
+                </div>
+                <button class="btn-primary full-width" id="btn-phone-submit">
+                  발주 제출하기 (0개 품목)
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- 화면 4: 품목 & 거래처별 특단가 관리 -->
+      <!-- ================================================================ -->
+      <section class="tab-panel" id="tab-pricing">
+        <div class="grid-pricing">
+          <div class="card">
+            <div class="card-header">
+              <h2>거래처별 특단가 설정</h2>
+              <div class="inline-select">
+                <label>대상 거래처:</label>
+                <select id="price-client-select" class="input"></select>
+              </div>
+            </div>
+            <p class="desc-text">
+              도매업 핵심 기능: 거래처마다 다른 납품 단가(특단가)를 바로 수정하면,
+              <strong>거래명세서·AI 카톡 파싱·모바일 웹 발주</strong>에 즉시 반영됩니다.
+            </p>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>품목명</th>
+                    <th>단위</th>
+                    <th>과/면세</th>
+                    <th>AI 인식 별칭</th>
+                    <th class="num">기본 단가</th>
+                    <th class="num">선택 거래처 특단가</th>
+                    <th>상태</th>
+                  </tr>
+                </thead>
+                <tbody id="pricing-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 신규 품목 추가 카드 -->
+          <div class="card">
+            <div class="card-header">
+              <h2>신규 품목 빠른 등록</h2>
+            </div>
+            <div class="form-group">
+              <label>품목명</label>
+              <input type="text" id="new-prod-name" class="input" placeholder="예: 청양고추(1kg)" />
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>단위</label>
+                <input type="text" id="new-prod-unit" class="input" placeholder="봉 / 박스 / 망" value="봉" />
+              </div>
+              <div class="form-group">
+                <label>과세 구분</label>
+                <select id="new-prod-tax" class="input">
+                  <option value="tax_free">면세 (농수축산)</option>
+                  <option value="taxable">과세 10% (공산품)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>기본 공급단가 (원)</label>
+              <input type="number" id="new-prod-price" class="input" placeholder="8500" />
+            </div>
+            <div class="form-group">
+              <label>AI 카톡 인식 별칭 (쉼표 구분)</label>
+              <input type="text" id="new-prod-aliases" class="input" placeholder="청양고추, 고추, 땡초" />
+            </div>
+            <button class="btn-primary full-width" id="btn-add-product">+ 품목 등록</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- 화면 5: 거래처별 미수금 장부 & 홈택스 월 마감 -->
+      <!-- ================================================================ -->
+      <section class="tab-panel" id="tab-ledger">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">전체 전월 이월</div>
+            <div class="kpi-value" id="led-kpi-opening">0원</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">당월 총 출고(매출)</div>
+            <div class="kpi-value text-primary" id="led-kpi-billed">0원</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">당월 총 입금(수금)</div>
+            <div class="kpi-value text-success" id="led-kpi-paid">0원</div>
+          </div>
+          <div class="kpi-card danger">
+            <div class="kpi-label">현재 총 미수금 잔액</div>
+            <div class="kpi-value text-danger" id="led-kpi-balance">0원</div>
+          </div>
+        </div>
+
+        <div class="card mt-20">
+          <div class="card-header">
+            <h2>거래처별 미수금 현황</h2>
+            <div class="header-actions">
+              <button class="btn-secondary" id="btn-export-hometax">
+                📊 홈택스 월 마감 CSV 다운로드
+              </button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>거래처명</th>
+                  <th>담당자 / 연락처</th>
+                  <th class="num">전월 이월</th>
+                  <th class="num">당월 출고</th>
+                  <th class="num">당월 입금</th>
+                  <th class="num">현재 미수금</th>
+                  <th>관리</th>
+                </tr>
+              </thead>
+              <tbody id="ledger-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card mt-20">
+          <div class="card-header">
+            <h2>최근 입금(수금) 내역</h2>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>입금일자</th>
+                  <th>거래처</th>
+                  <th>결제수단</th>
+                  <th>메모</th>
+                  <th class="num">입금액</th>
+                </tr>
+              </thead>
+              <tbody id="payments-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 입금 등록 모달 -->
+  <div class="modal-backdrop hidden no-print" id="payment-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>입금(수금) 등록</h3>
+        <button class="btn-close" id="btn-close-payment-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>거래처</label>
+          <input type="text" id="pay-client-name" class="input" readonly />
+          <input type="hidden" id="pay-client-id" />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>입금일자</label>
+            <input type="date" id="pay-date" class="input" />
+          </div>
+          <div class="form-group">
+            <label>결제수단</label>
+            <select id="pay-method" class="input">
+              <option value="계좌이체">계좌이체</option>
+              <option value="카드결제">카드결제</option>
+              <option value="현금수금">현금수금</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>입금액 (원)</label>
+          <input type="number" id="pay-amount" class="input" placeholder="500000" />
+        </div>
+        <div class="form-group">
+          <label>메모</label>
+          <input type="text" id="pay-memo" class="input" placeholder="예: 기업은행 입금 확인" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="btn-cancel-payment">취소</button>
+        <button class="btn-primary" id="btn-save-payment">입금 반영하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 카카오 알림톡 미리보기 모달 -->
+  <div class="modal-backdrop hidden no-print" id="kakao-modal">
+    <div class="modal-card kakao-modal-card">
+      <div class="modal-header">
+        <h3>💬 카카오 알림톡 발송 미리보기</h3>
+        <button class="btn-close" id="btn-close-kakao-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="kakao-bubble">
+          <div class="kakao-bubble-top">알림톡 도착</div>
+          <div class="kakao-bubble-body" id="kakao-preview-text"></div>
+          <div class="kakao-bubble-btn">거래명세서 상세 보기</div>
+        </div>
+        <p class="muted mt-12" style="font-size:12px;">
+          * 프로덕션 배포 시 솔라피(Solapi) 알림톡 API로 건당 약 7~9원에 자동 발송됩니다.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-primary" id="btn-confirm-kakao">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 -->
+  <div class="toast hidden no-print" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
